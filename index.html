@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<!-- 數蘋果 Count the Apples v1 -->
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fffdf6">
+<title>數蘋果 Count the Apples</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root { --orange: #ff8a1f; --ink: #3b2c4a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Arial Rounded MT Bold", -apple-system, "PingFang HK", "Noto Sans TC", sans-serif;
+    background: #fffdf6; color: var(--ink); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  button { font: inherit; color: inherit; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  [hidden] { display: none !important; }
+
+  /* Cover */
+  #cover {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2vmin; text-align: center; padding: 3vmin; background: linear-gradient(180deg, #fffdf6, #fff3dc);
+  }
+  #cover h1 { margin: 0; font-size: clamp(40px, 11vmin, 96px); color: #d62828; text-shadow: 3px 3px 0 #ffe0b2; }
+  #cover .en { display: block; font-size: .55em; color: #7a4fb5; text-shadow: none; margin-top: .2em; }
+  #cover .cover-apples { display: flex; gap: 1.5vmin; }
+  #cover .cover-apples svg { width: clamp(44px, 12vmin, 110px); height: auto; }
+  #cover .ver { font-size: 14px; color: #8a7a96; position: absolute; bottom: 1.5vmin; right: 2.5vmin; }
+  .big-btn {
+    border: 0; cursor: pointer; border-radius: 999px; font-weight: bold; text-decoration: none;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: .45em 1.4em; min-width: 7em; line-height: 1.15;
+    box-shadow: 0 7px 0 rgba(0,0,0,.18), 0 10px 18px rgba(0,0,0,.12);
+  }
+  .big-btn:active { transform: translateY(4px); box-shadow: 0 3px 0 rgba(0,0,0,.18); }
+  .big-btn:focus-visible { outline: 5px dashed #3b2c4a; outline-offset: 4px; }
+  .big-btn .en-line { font-size: .62em; font-weight: 600; }
+  #startBtn { background: #43b649; color: #fff; font-size: clamp(30px, 7vmin, 60px); margin-top: 1vmin; }
+
+  /* Game */
+  #game { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #stars {
+    flex: 0 0 auto; height: clamp(44px, 13vmin, 96px); display: flex; align-items: center; justify-content: center;
+    gap: clamp(6px, 2.5vmin, 22px); padding-top: env(safe-area-inset-top, 0px);
+  }
+  .star { width: clamp(30px, 9vmin, 70px); height: clamp(30px, 9vmin, 70px); transition: transform .3s; }
+  .star { fill: #efe6d2; stroke: #d8c9a8; stroke-width: 1.5; stroke-linejoin: round; transition: fill .3s; }
+  .star.on { transform: scale(1.12); }
+  .star.on { fill: #ffc928; stroke: #e8a400; }
+  #stars.flash .star.on { animation: starFlash .45s ease-in-out 6 alternate; }
+  @keyframes starFlash { from { transform: scale(1); filter: brightness(1); } to { transform: scale(1.45); filter: brightness(1.35) drop-shadow(0 0 10px #ffd54a); } }
+
+  #stage { flex: 1 1 auto; display: flex; flex-direction: row; min-height: 0; padding: 0 1.5vmin 2vmin; gap: 1.5vmin; }
+  #appleArea {
+    flex: 1 1 56%; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0;
+    container-type: size;
+  }
+  #board { position: relative; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
+  .apple { position: absolute; transform: translate(-50%, -50%); }
+  .apple svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .apple .body { transform-box: fill-box; transform-origin: 50% 60%; }
+  .apple.egg .body { animation: eggJump .9s cubic-bezier(.3,.7,.4,1.2) both; }
+  @keyframes eggJump {
+    0% { transform: translateY(0) rotate(0) scale(1); }
+    25% { transform: translateY(-28%) rotate(180deg) scale(1.08); }
+    50% { transform: translateY(0) rotate(360deg) scale(1); }
+    70% { transform: translateY(-12%) rotate(360deg) scale(1.03); }
+    100% { transform: translateY(0) rotate(360deg) scale(1); }
+  }
+  .spark { position: absolute; left: 50%; top: 50%; width: 11%; height: 11%; margin: -5.5% 0 0 -5.5%; border-radius: 50%;
+    pointer-events: none; opacity: 0; }
+  .apple.egg .spark { animation: sparkFly 1s ease-out both; animation-delay: var(--d, .15s); }
+  @keyframes sparkFly {
+    0% { opacity: 0; transform: translate(0, 0) scale(.3); }
+    15% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1.1); }
+  }
+  .spark.ring { background: transparent !important; border: 3px solid var(--rc, #ffb703); width: 30%; height: 30%; margin: -15% 0 0 -15%; }
+  .apple.egg .spark.ring { animation: ringPop .8s ease-out both; animation-delay: .12s; }
+  @keyframes ringPop { 0% { opacity: .9; transform: scale(.3); } 100% { opacity: 0; transform: scale(2.6); } }
+
+  #choices {
+    flex: 0 0 auto; width: clamp(120px, 34vmin, 300px); display: flex; flex-direction: column;
+    justify-content: space-evenly; align-items: center; padding: 0.5vmin 1vmin;
+  }
+  .num {
+    position: relative; width: 88%; aspect-ratio: 1.45 / 1; max-height: 17.5%;
+    border: clamp(4px, 1vmin, 8px) solid var(--orange); border-radius: clamp(16px, 3.5vmin, 30px);
+    background: linear-gradient(180deg, #ffffff 0%, #fff4e3 100%);
+    box-shadow: 0 clamp(5px, 1.2vmin, 10px) 0 #d96a00, 0 clamp(8px, 2vmin, 16px) clamp(10px, 2.5vmin, 20px) rgba(120, 60, 0, .25);
+    cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center;
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+  .num:nth-child(2) { animation-delay: -.4s; } .num:nth-child(3) { animation-delay: -.8s; }
+  .num:nth-child(4) { animation-delay: -1.2s; } .num:nth-child(5) { animation-delay: -1.6s; }
+  .num span { font-size: clamp(40px, 11vmin, 110px); font-weight: 900; line-height: 1; color: #2d3f8f; }
+  .num:active { transform: translateY(4px); box-shadow: 0 2px 0 #d96a00; animation-play-state: paused; }
+  .num:focus-visible { outline: 5px dashed #3b2c4a; outline-offset: 4px; }
+  .num.hit { background: linear-gradient(180deg, #fffbe6, #ffe08a); border-color: #ffb703; }
+  @keyframes breathe { 0%, 100% { scale: 1; } 50% { scale: 1.06; } }
+  @media (prefers-reduced-motion: reduce) { .num { animation: none; } }
+  @media (orientation: portrait) {
+    #choices { width: clamp(104px, 30vw, 220px); }
+    #stage { gap: 0.5vmin; padding-left: 0.5vmin; padding-right: 1vmin; }
+  }
+
+  /* End celebration */
+  #end {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2.5vmin; text-align: center; padding: 3vmin;
+    background: radial-gradient(circle at 50% 35%, #fff7cc 0%, #ffe3f1 55%, #dff3ff 100%);
+    overflow: hidden;
+  }
+  #end .end-stars { font-size: clamp(36px, 10vmin, 90px); letter-spacing: .15em; animation: endBounce 1s ease-in-out infinite alternate; }
+  @keyframes endBounce { from { transform: translateY(0) scale(1); } to { transform: translateY(-6%) scale(1.08); } }
+  #end h2 { margin: 0; font-size: clamp(44px, 12vmin, 110px); color: #e63946; text-shadow: 3px 3px 0 #fff; }
+  #end .msg { margin: 0; font-size: clamp(28px, 7vmin, 64px); font-weight: bold; color: #7a4fb5; }
+  #end .bye { margin: 0; font-size: clamp(24px, 6vmin, 54px); color: #3b2c4a; }
+  #endButtons { display: flex; flex-wrap: wrap; gap: 4vmin; justify-content: center; margin-top: 1.5vmin; position: relative; z-index: 2; }
+  #againBtn { background: #43b649; color: #fff; font-size: clamp(26px, 6vmin, 52px); }
+  #hubBtn { background: #ff9f1c; color: #fff; font-size: clamp(26px, 6vmin, 52px); }
+  .confetti { position: absolute; top: -8%; width: 2.2vmin; height: 3.6vmin; border-radius: 2px; opacity: .9; animation: fall linear infinite; z-index: 1; }
+  @keyframes fall { from { transform: translateY(-10vh) rotate(0); } to { transform: translateY(115vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+
+<section id="cover" aria-labelledby="coverTitle">
+  <div class="cover-apples" aria-hidden="true" id="coverApples"></div>
+  <h1 id="coverTitle">數蘋果<span class="en" lang="en">Count the Apples</span></h1>
+  <button type="button" class="big-btn" id="startBtn">開始<span class="en-line" lang="en">Play</span></button>
+  <span class="ver" aria-hidden="true">v1</span>
+</section>
+
+<main id="game" hidden>
+  <div id="stars" role="img" aria-label="星星：0 粒"></div>
+  <div id="stage">
+    <div id="appleArea" role="img" aria-label="">
+      <div id="board"></div>
+    </div>
+    <div id="choices" role="group" aria-label="揀一個數字 Choose a number">
+      <button type="button" class="num" data-n="1" aria-label="1"><span aria-hidden="true">1</span></button>
+      <button type="button" class="num" data-n="2" aria-label="2"><span aria-hidden="true">2</span></button>
+      <button type="button" class="num" data-n="3" aria-label="3"><span aria-hidden="true">3</span></button>
+      <button type="button" class="num" data-n="4" aria-label="4"><span aria-hidden="true">4</span></button>
+      <button type="button" class="num" data-n="5" aria-label="5"><span aria-hidden="true">5</span></button>
+    </div>
+  </div>
+</main>
+
+<section id="end" hidden aria-labelledby="endTitle">
+  <div class="end-stars" aria-hidden="true">⭐⭐⭐⭐⭐</div>
+  <h2 id="endTitle">好叻！</h2>
+  <p class="msg">做得好好！</p>
+  <p class="bye">拜拜！</p>
+  <div id="endButtons">
+    <button type="button" class="big-btn" id="againBtn">再玩過<span class="en-line" lang="en">Play again</span></button>
+    <a class="big-btn" id="hubBtn" href="https://julianzhumin.github.io/AstraGarten/">返回星星學樂園<span class="en-line" lang="en">Go back to AstraGarten</span></a>
+  </div>
+</section>
+
+<p id="live" class="sr-only" aria-live="polite"></p>
+
+<!-- Realistic apple drawing -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="appleSkin" cx="36%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#ff8a70"/>
+      <stop offset="28%" stop-color="#f0402f"/>
+      <stop offset="70%" stop-color="#c8101a"/>
+      <stop offset="100%" stop-color="#7d0710"/>
+    </radialGradient>
+    <radialGradient id="appleShade" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5a040a" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#5a040a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leafGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8fd14f"/>
+      <stop offset="100%" stop-color="#2f7d22"/>
+    </linearGradient>
+    <linearGradient id="stemGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8a5a2b"/>
+      <stop offset="100%" stop-color="#4e2f12"/>
+    </linearGradient>
+  </defs>
+  <symbol id="appleSym" viewBox="0 0 120 130">
+    <ellipse cx="60" cy="122" rx="34" ry="5.5" fill="rgba(90,50,20,.16)"/>
+    <path d="M60 30 C59 20 62 12 68 6" stroke="url(#stemGrad)" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M66 18 C76 6 96 6 102 12 C96 24 76 27 66 18Z" fill="url(#leafGrad)"/>
+    <path d="M68 18 C78 15 90 13 100 12" stroke="#1f5a16" stroke-width="1.4" fill="none" opacity=".6"/>
+    <path d="M60 36 C50 26 30 26 20 40 C8 56 10 86 24 104 C34 117 48 120 60 114 C72 120 86 117 96 104 C110 86 112 56 100 40 C90 26 70 26 60 36Z" fill="url(#appleSkin)"/>
+    <ellipse cx="80" cy="92" rx="26" ry="22" fill="url(#appleShade)"/>
+    <path d="M60 36 C56 31 50 29 46 30 C52 34 56 38 58 42 C60 40 60 38 60 36Z" fill="#7d0710" opacity=".45"/>
+    <ellipse cx="38" cy="56" rx="8" ry="15" fill="#fff" opacity=".55" transform="rotate(22 38 56)"/>
+    <ellipse cx="50" cy="42" rx="4" ry="6" fill="#fff" opacity=".35" transform="rotate(30 50 42)"/>
+  </symbol>
+  <symbol id="starSym" viewBox="0 0 24 24">
+    <path d="M12 1.8 L15.1 8.4 L22.3 9.3 L17 14.3 L18.4 21.5 L12 18 L5.6 21.5 L7 14.3 L1.7 9.3 L8.9 8.4 Z"/>
+  </symbol>
+</svg>
+
+<script>
+(function () {
+  'use strict';
+  var APP_VERSION = 'v1';
+  var HUB_URL = 'https://julianzhumin.github.io/AstraGarten/';
+  var QUESTIONS = 5;
+  var NEXT_DELAY_AFTER_NUMBER = 900;   // ms after the number finishes before the next question
+  var END_DELAY_AFTER_NUMBER = 700;    // ms after the 5th number before the big celebration
+
+  // Arrangements as percentages of the square board: [x, y]. 5 is an X (middle + four corners).
+  var LAYOUT = {
+    1: { size: 56, pos: [[50, 50]] },
+    2: { size: 44, pos: [[26, 50], [74, 50]] },
+    3: { size: 42, pos: [[50, 27], [27, 71], [73, 71]] },
+    4: { size: 42, pos: [[27, 27], [73, 27], [27, 73], [73, 73]] },
+    5: { size: 35, pos: [[50, 50], [21, 21], [79, 21], [21, 79], [79, 79]] }
+  };
+  var ZH_COUNT = { 1: '一個蘋果', 2: '兩個蘋果', 3: '三個蘋果', 4: '四個蘋果', 5: '五個蘋果' };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var cover = $('cover'), game = $('game'), end = $('end'), board = $('board'), starsEl = $('stars');
+  var nums = Array.prototype.slice.call(document.querySelectorAll('.num'));
+
+  window.__cta = { version: APP_VERSION, log: [], order: [], q: -1, state: 'cover', stars: 0, plays: [] };
+  function log(t, extra) {
+    var e = Object.assign({ at: Date.now(), t: t, state: window.__cta.state, q: window.__cta.q }, extra || {});
+    window.__cta.log.push(e);
+  }
+
+  // ---------- audio (HTMLAudioElement so the iPhone silent switch does not mute it) ----------
+  var CLIPS = ['n1', 'n2', 'n3', 'n4', 'n5', 'houlek', 'well-done', 'bye'];
+  var audio = {};
+  CLIPS.forEach(function (n) {
+    var a = new Audio('./audio/' + n + '.mp3?v=' + APP_VERSION);
+    a.preload = 'auto';
+    audio[n] = a;
+  });
+  var unlocked = false;
+  function unlockAudio() {
+    if (unlocked) return;
+    unlocked = true;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    CLIPS.forEach(function (n) {
+      var a = audio[n];
+      try {
+        a.muted = true;
+        var p = a.play();
+        if (p && p.then) p.then(function () { a.pause(); a.currentTime = 0; a.muted = false; }).catch(function () { a.muted = false; });
+        else { a.pause(); a.muted = false; }
+      } catch (e) { a.muted = false; }
+    });
+  }
+  function playClip(name) {
+    return new Promise(function (resolve) {
+      var a = audio[name];
+      var done = false;
+      var finish = function () { if (done) return; done = true; a.removeEventListener('ended', finish); a.removeEventListener('error', finish); log('audio-end', { name: name }); resolve(); };
+      a.addEventListener('ended', finish);
+      a.addEventListener('error', finish);
+      try { a.pause(); a.currentTime = 0; } catch (e) {}
+      a.muted = false; a.volume = 1;
+      log('audio-start', { name: name });
+      var p = a.play();
+      if (p && p.catch) p.catch(function () { finish(); });
+      setTimeout(finish, 6000);
+    });
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ---------- stars ----------
+  for (var s = 0; s < QUESTIONS; s++) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'star'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#starSym');
+    svg.appendChild(use); starsEl.appendChild(svg);
+  }
+  function setStars(n) {
+    window.__cta.stars = n;
+    Array.prototype.forEach.call(starsEl.children, function (el, i) { el.classList.toggle('on', i < n); });
+    starsEl.setAttribute('aria-label', '星星：' + n + ' 粒');
+  }
+
+  // ---------- apples ----------
+  function appleSVG() { return '<svg viewBox="0 0 120 130" aria-hidden="true"><g class="body"><use href="#appleSym"/></g></svg>'; }
+  var coverApples = $('coverApples');
+  for (var c = 0; c < 3; c++) coverApples.insertAdjacentHTML('beforeend', appleSVG());
+
+  var SPARK_COLORS = ['#ff4d6d', '#ffb703', '#3a86ff', '#8338ec', '#06d6a0', '#ff7b00'];
+  function renderApples(n) {
+    var L = LAYOUT[n];
+    board.innerHTML = '';
+    L.pos.forEach(function (p) {
+      var d = document.createElement('div');
+      d.className = 'apple';
+      d.style.left = p[0] + '%'; d.style.top = p[1] + '%';
+      d.style.width = L.size + '%'; d.style.height = (L.size * 130 / 120) + '%';
+      d.innerHTML = appleSVG();
+      var ring = document.createElement('i'); ring.className = 'spark ring'; d.appendChild(ring);
+      for (var k = 0; k < 10; k++) {
+        var sp = document.createElement('i');
+        sp.className = 'spark';
+        var ang = (k / 10) * Math.PI * 2 + (n * 0.3);
+        var dist = 620 + (k % 3) * 160;
+        sp.style.setProperty('--tx', (Math.cos(ang) * dist).toFixed(0) + '%');
+        sp.style.setProperty('--ty', (Math.sin(ang) * dist).toFixed(0) + '%');
+        sp.style.setProperty('--d', (0.12 + (k % 2) * 0.08) + 's');
+        sp.style.background = SPARK_COLORS[(k + n) % SPARK_COLORS.length];
+        d.appendChild(sp);
+      }
+      board.appendChild(d);
+    });
+    board.dataset.count = String(n);
+    $('appleArea').setAttribute('aria-label', ZH_COUNT[n]);
+  }
+  function eggReward() {
+    Array.prototype.forEach.call(board.children, function (d, i) {
+      d.classList.remove('egg');
+      void d.offsetWidth;
+      d.style.animationDelay = (i * 0.06) + 's';
+      d.classList.add('egg');
+    });
+    log('egg-reward', { apples: board.children.length });
+  }
+
+  // ---------- game flow ----------
+  function shuffle() {
+    var a = [1, 2, 3, 4, 5];
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  var order = [], q = -1, busy = false, round = 0;
+
+  function showQuestion() {
+    q++;
+    window.__cta.q = q;
+    var n = order[q];
+    renderApples(n);
+    nums.forEach(function (b) { b.classList.remove('hit'); });
+    busy = false;
+    window.__cta.state = 'question';
+    log('question', { answer: n, index: q });
+  }
+
+  function startPlay() {
+    round++;
+    order = shuffle();
+    window.__cta.order = order.slice();
+    window.__cta.plays.push(order.slice());
+    q = -1;
+    starsEl.classList.remove('flash');
+    setStars(0);
+    cover.hidden = true; end.hidden = true; game.hidden = false;
+    log('play-start', { order: order.slice(), round: round });
+    showQuestion();
+  }
+
+  async function onNumber(btn) {
+    var n = Number(btn.dataset.n);
+    if (window.__cta.state !== 'question' || busy) {
+      log('tap-ignored', { n: n });
+      return;
+    }
+    var answer = order[q];
+    if (n !== answer) {
+      // Wrong: no reaction at all, no sound, no reading.
+      log('wrong', { n: n, answer: answer });
+      return;
+    }
+    busy = true;
+    window.__cta.state = 'correct';
+    log('correct', { n: n });
+    btn.classList.add('hit');
+    eggReward();
+    setStars(q + 1);
+    await wait(250);
+    await playClip('n' + n);
+    if (q + 1 < QUESTIONS) {
+      await wait(NEXT_DELAY_AFTER_NUMBER);
+      showQuestion();
+    } else {
+      starsEl.classList.add('flash');
+      log('five-stars-flash');
+      await wait(END_DELAY_AFTER_NUMBER + 1800);
+      showEnd();
+    }
+  }
+
+  async function showEnd() {
+    window.__cta.state = 'end';
+    game.hidden = true; end.hidden = false;
+    makeConfetti();
+    log('end-screen');
+    await wait(300);
+    await playClip('houlek');
+    await wait(350);
+    await playClip('well-done');
+    await wait(350);
+    await playClip('bye');
+    log('end-speech-done');
+    window.__cta.state = 'end-done';
+  }
+
+  function makeConfetti() {
+    Array.prototype.forEach.call(end.querySelectorAll('.confetti'), function (e) { e.remove(); });
+    var colors = ['#ff4d6d', '#ffb703', '#3a86ff', '#8338ec', '#06d6a0', '#ff7b00'];
+    for (var i = 0; i < 36; i++) {
+      var c = document.createElement('i');
+      c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
+      c.style.left = (Math.random() * 100) + '%';
+      c.style.background = colors[i % colors.length];
+      c.style.animationDuration = (3 + Math.random() * 3) + 's';
+      c.style.animationDelay = (-Math.random() * 5) + 's';
+      end.appendChild(c);
+    }
+  }
+
+  $('startBtn').addEventListener('click', function () { unlockAudio(); startPlay(); });
+  nums.forEach(function (b) {
+    b.addEventListener('click', function () { onNumber(b); });
+  });
+  $('againBtn').addEventListener('click', function () { unlockAudio(); log('play-again'); startPlay(); });
+
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "name": "數蘋果 Count the Apples",
+  "short_name": "數蘋果",
+  "description": "幼兒小遊戲：數蘋果，揀啱對應嘅數字 1 至 5",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fffdf6",
+  "theme_color": "#fffdf6",
+  "lang": "zh-HK",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
