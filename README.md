@@ -1,6 +1,6 @@
 # 數蘋果 Count the Apples
 
-星星學樂園 / AstraGarten 的幼兒小遊戲，v1.1（2026-12-19）。把蘋果的數量和阿拉伯數字 1 至 5 連在一起。
+星星學樂園 / AstraGarten 的幼兒小遊戲，v1.2（2026-12-19）。把蘋果的數量和阿拉伯數字 1 至 5 連在一起。
 
 Play it: https://julianzhumin.github.io/count-the-apples/
 Hub: https://julianzhumin.github.io/AstraGarten/
@@ -9,7 +9,8 @@ Hub: https://julianzhumin.github.io/AstraGarten/
 
 - 封面：數蘋果 Count the Apples，撳「開始 Play」。
 - 每次玩五題。1、2、3、4、5 每個數量各出現一次，次序隨機；再玩過會重新隨機排列。
-- 左邊是寫實風格的蘋果，右邊是 1 至 5 五個數字按鈕（由上至下順序）。只需要撳，不用拖。
+- 左邊是寫實風格的蘋果，右邊是 1 至 5 五個數字按鈕，由下至上排列：最底是 1，向上依次是 2、3、4，最上是 5（橫放和直放都一樣）。只需要撳，不用拖。
+- v1.2：蘋果逐個出現，每個和它的琴音同時出現：第一個蘋果配 do，第二個配 re，第三個配 mi，第四個配 fa，第五個配 sol。全部出現後，排列和以前一樣。如果琴聲未播完小朋友就撳數字，其餘蘋果會立即全部出現。
 - 排列：1 個蘋果單獨；2 個並排；3 個三角形；4 個正方形；5 個 X 形（中間一個，四角各一個）。
 - 數字按鈕：圓角矩形，橙色邊框，有陰影，慢慢放大縮小。
 - v1.1：每題蘋果出現時（包括「再玩過」之後），播放馬林巴琴音，每個蘋果一個音，依次是：1 個 do；2 個 do re；3 個 do re mi；4 個 do re mi fa；5 個 do re mi fa sol。
@@ -24,6 +25,6 @@ Hub: https://julianzhumin.github.io/AstraGarten/
 
 ## Offline
 
-Service worker cache: count-the-apples-v1.1.
+Service worker cache: count-the-apples-v1.2.
 
 音效：馬林巴音階、掌聲、歡呼、哨子聲都是用程式合成的原創聲音（`/workspace/count-the-apples-audio-work/v11/make_sfx.py`），沒有使用外部樣本。

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 數蘋果 Count the Apples v1.1 -->
+<!-- 數蘋果 Count the Apples v1.2 -->
 <html lang="zh-HK">
 <head>
 <meta charset="utf-8">
@@ -63,6 +63,9 @@
   }
   #board { position: relative; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
   .apple { position: absolute; transform: translate(-50%, -50%); }
+  .apple.pending { visibility: hidden; }
+  .apple.pop svg { animation: applePop .32s cubic-bezier(.2,.9,.3,1.3) both; }
+  @keyframes applePop { 0% { transform: scale(.2); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
   .apple svg { display: block; width: 100%; height: 100%; overflow: visible; }
   .apple .body { transform-box: fill-box; transform-origin: 50% 60%; }
   .apple.egg .body { animation: eggJump .9s cubic-bezier(.3,.7,.4,1.2) both; }
@@ -153,7 +156,7 @@
   <div class="cover-apples" aria-hidden="true" id="coverApples"></div>
   <h1 id="coverTitle">數蘋果<span class="en" lang="en">Count the Apples</span></h1>
   <button type="button" class="big-btn" id="startBtn">開始<span class="en-line" lang="en">Play</span></button>
-  <span class="ver" aria-hidden="true">v1.1</span>
+  <span class="ver" aria-hidden="true">v1.2</span>
 </section>
 
 <main id="game" hidden>
@@ -163,11 +166,11 @@
       <div id="board"></div>
     </div>
     <div id="choices" role="group" aria-label="揀一個數字 Choose a number">
-      <button type="button" class="num" data-n="1" aria-label="1"><span aria-hidden="true">1</span></button>
-      <button type="button" class="num" data-n="2" aria-label="2"><span aria-hidden="true">2</span></button>
-      <button type="button" class="num" data-n="3" aria-label="3"><span aria-hidden="true">3</span></button>
-      <button type="button" class="num" data-n="4" aria-label="4"><span aria-hidden="true">4</span></button>
       <button type="button" class="num" data-n="5" aria-label="5"><span aria-hidden="true">5</span></button>
+      <button type="button" class="num" data-n="4" aria-label="4"><span aria-hidden="true">4</span></button>
+      <button type="button" class="num" data-n="3" aria-label="3"><span aria-hidden="true">3</span></button>
+      <button type="button" class="num" data-n="2" aria-label="2"><span aria-hidden="true">2</span></button>
+      <button type="button" class="num" data-n="1" aria-label="1"><span aria-hidden="true">1</span></button>
     </div>
   </div>
 </main>
@@ -226,7 +229,7 @@
 <script>
 (function () {
   'use strict';
-  var APP_VERSION = 'v1.1';
+  var APP_VERSION = 'v1.2';
   var HUB_URL = 'https://julianzhumin.github.io/AstraGarten/';
   var QUESTIONS = 5;
   var NEXT_DELAY_AFTER_NUMBER = 900;   // ms after the number finishes before the next question
@@ -264,19 +267,21 @@
     audio[n] = a;
   });
   var unlocked = false;
+  var unlockGen = {}, realUse = {};
   function unlockAudio() {
     if (unlocked) return;
     unlocked = true;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    // Start every clip muted inside the tap, so iPhone allows later playback.
+    // Do NOT pause these muted unlock plays afterwards: a delayed pause raced with the first
+    // question's notes on some starts. Real playback unmutes the clip (muted = false) first.
     CLIPS.forEach(function (n) {
       var a = audio[n];
       try {
         a.muted = true;
         var p = a.play();
-        // Only rewind if nothing has started real playback of this clip meanwhile.
-        if (p && p.then) p.then(function () { if (a.muted) { a.pause(); a.currentTime = 0; a.muted = false; } }).catch(function () { a.muted = false; });
-        else { a.pause(); a.muted = false; }
-      } catch (e) { a.muted = false; }
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
     });
   }
   function stopClip(name) {
@@ -288,6 +293,7 @@
   // Fire-and-forget sound effect (does not block).
   function playSfx(name) {
     var a = audio[name];
+    realUse[name] = true;
     try { a.pause(); a.currentTime = 0; } catch (e) {}
     a.muted = false; a.volume = SFX_VOLUME[name] != null ? SFX_VOLUME[name] : 1;
     log('audio-start', { name: name });
@@ -297,6 +303,7 @@
   function playClip(name) {
     return new Promise(function (resolve) {
       var a = audio[name];
+      realUse[name] = true;
       var done = false;
       var finish = function () { if (done) return; done = true; a.removeEventListener('ended', finish); a.removeEventListener('error', finish); log('audio-end', { name: name }); resolve(); };
       a.addEventListener('ended', finish);
@@ -336,7 +343,7 @@
     board.innerHTML = '';
     L.pos.forEach(function (p) {
       var d = document.createElement('div');
-      d.className = 'apple';
+      d.className = 'apple pending';
       d.style.left = p[0] + '%'; d.style.top = p[1] + '%';
       d.style.width = L.size + '%'; d.style.height = (L.size * 130 / 120) + '%';
       d.innerHTML = appleSVG();
@@ -393,6 +400,49 @@
     setTimeout(function () { Array.prototype.forEach.call(area.querySelectorAll('.cel'), function (e) { e.remove(); }); }, 3200);
   }
 
+  // v1.2: apples appear one at a time, each with its marimba note (do re mi fa sol).
+  // Note onsets in notes-N.mp3: first at 0.05 s, then every 0.45 s (same notes and spacing as v1.1).
+  var NOTE_FIRST = 0.05, NOTE_STEP = 0.45;
+  var NOTE_NAMES = ['do', 're', 'mi', 'fa', 'sol'];
+  var revealToken = 0, revealTimer = null;
+  function revealApple(i, noteIndex) {
+    var d = board.children[i];
+    if (!d || !d.classList.contains('pending')) return;
+    d.classList.remove('pending');
+    d.classList.add('pop');
+    log('apple-appear', { apple: i + 1, note: NOTE_NAMES[noteIndex], visible: visibleApples() });
+  }
+  function visibleApples() { return board.querySelectorAll('.apple:not(.pending)').length; }
+  function revealAllApples() {
+    revealToken++;
+    if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
+    Array.prototype.forEach.call(board.children, function (d) { d.classList.remove('pending'); });
+  }
+  function startReveal(n) {
+    revealToken++;
+    var my = revealToken;
+    if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; }
+    var a = audio['notes-' + n];
+    var shown = 0;
+    var t0 = performance.now();
+    var tick = function () {
+      if (my !== revealToken) return;
+      // Follow the audio clock when it is playing; otherwise fall back to elapsed time.
+      var elapsed = (performance.now() - t0) / 1000;
+      var playing = a && !a.paused && a.currentTime > 0;
+      // Wait for the sound to actually start (up to 1.5 s) so the first apple comes with do, not before it.
+      if (!playing && elapsed < 4) { revealTimer = setTimeout(tick, 15); return; }
+      var t = playing ? a.currentTime : elapsed - 4 + NOTE_FIRST;
+      while (shown < n && t >= NOTE_FIRST + shown * NOTE_STEP - 0.01) {
+        revealApple(shown, shown);
+        shown++;
+      }
+      if (shown < n) revealTimer = setTimeout(tick, 15);
+      else { revealTimer = null; log('all-apples-shown', { count: n, visible: visibleApples() }); }
+    };
+    tick();
+  }
+
   // ---------- game flow ----------
   function shuffle() {
     var a = [1, 2, 3, 4, 5];
@@ -411,8 +461,9 @@
     window.__cta.state = 'question';
     log('question', { answer: n, index: q });
     stopNotes();
-    playSfx('notes-' + n);   // marimba: one note per apple, do re mi fa sol
     log('notes', { count: n });
+    playSfx('notes-' + n);   // marimba: one note per apple, do re mi fa sol
+    startReveal(n);
   }
 
   function startPlay() {
@@ -437,6 +488,7 @@
     }
     var answer = order[q];
     stopNotes();
+    if (visibleApples() < board.children.length) { revealAllApples(); log('reveal-skipped-by-tap'); }
     if (n !== answer) {
       // Wrong: read the tapped number once, no celebration, stay on this question.
       log('wrong', { n: n, answer: answer });
