@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 數蘋果 Count the Apples v1.2 -->
+<!-- 數蘋果 Count the Apples v1.3 -->
 <html lang="zh-HK">
 <head>
 <meta charset="utf-8">
@@ -156,7 +156,7 @@
   <div class="cover-apples" aria-hidden="true" id="coverApples"></div>
   <h1 id="coverTitle">數蘋果<span class="en" lang="en">Count the Apples</span></h1>
   <button type="button" class="big-btn" id="startBtn">開始<span class="en-line" lang="en">Play</span></button>
-  <span class="ver" aria-hidden="true">v1.2</span>
+  <span class="ver" aria-hidden="true">v1.3</span>
 </section>
 
 <main id="game" hidden>
@@ -229,7 +229,7 @@
 <script>
 (function () {
   'use strict';
-  var APP_VERSION = 'v1.2';
+  var APP_VERSION = 'v1.3';
   var HUB_URL = 'https://julianzhumin.github.io/AstraGarten/';
   var QUESTIONS = 5;
   var NEXT_DELAY_AFTER_NUMBER = 900;   // ms after the number finishes before the next question
@@ -290,6 +290,17 @@
     try { if (!a.paused) { a.pause(); a.currentTime = 0; log('audio-stop', { name: name }); } } catch (e) {}
   }
   function stopNotes() { for (var i = 1; i <= 5; i++) stopClip('notes-' + i); }
+  function stopCelebrationSfx() {
+    stopClip('sfx-applause');
+    stopClip('sfx-cheer');
+    stopClip('sfx-whistle');
+  }
+  function playCelebrationSfx() {
+    playSfx('sfx-applause');
+    playSfx('sfx-cheer');
+    playSfx('sfx-whistle');
+    log('celebration-sfx', { sounds: ['sfx-applause', 'sfx-cheer', 'sfx-whistle'] });
+  }
   // Fire-and-forget sound effect (does not block).
   function playSfx(name) {
     var a = audio[name];
@@ -305,14 +316,24 @@
       var a = audio[name];
       realUse[name] = true;
       var done = false;
-      var finish = function () { if (done) return; done = true; a.removeEventListener('ended', finish); a.removeEventListener('error', finish); log('audio-end', { name: name }); resolve(); };
+      var tries = 0;
+      var finish = function () { if (done) return; done = true; a.removeEventListener('ended', finish); a.removeEventListener('error', onError); log('audio-end', { name: name }); resolve(); };
+      var onError = function () { finish(); };
       a.addEventListener('ended', finish);
-      a.addEventListener('error', finish);
-      try { a.pause(); a.currentTime = 0; } catch (e) {}
-      a.muted = false; a.volume = 1;
-      log('audio-start', { name: name });
-      var p = a.play();
-      if (p && p.catch) p.catch(function () { finish(); });
+      a.addEventListener('error', onError);
+      function start() {
+        tries++;
+        try { a.pause(); a.currentTime = 0; } catch (e) {}
+        a.muted = false; a.volume = 1;
+        log('audio-start', { name: name, try: tries });
+        var p = a.play();
+        if (p && p.catch) p.catch(function (err) {
+          log('audio-failed', { name: name, try: tries, err: String(err && err.name || err) });
+          if (!done && tries < 2) setTimeout(start, 80);
+          else finish();
+        });
+      }
+      start();
       setTimeout(finish, 6000);
     });
   }
@@ -488,6 +509,7 @@
     }
     var answer = order[q];
     stopNotes();
+    stopCelebrationSfx();
     if (visibleApples() < board.children.length) { revealAllApples(); log('reveal-skipped-by-tap'); }
     if (n !== answer) {
       // Wrong: read the tapped number once, no celebration, stay on this question.
@@ -508,16 +530,13 @@
     btn.classList.add('hit');
     eggReward();
     celebrate();
-    playSfx('sfx-applause');
-    playSfx('sfx-cheer');
-    playSfx('sfx-whistle');
-    log('celebration-sfx', { sounds: ['sfx-applause', 'sfx-cheer', 'sfx-whistle'] });
     setStars(q + 1);
-    await wait(250);
+    // v1.3: read the number by itself first. Applause, cheering and whistle used to start
+    // before the number and play over it, so the short number could be missed or sound broken.
     await playClip('n' + n);
-    await wait(700);   // let the applause, cheering and whistle finish
+    playCelebrationSfx();
+    await wait(2700);   // let the applause, cheering and whistle finish
     if (q + 1 < QUESTIONS) {
-      await wait(NEXT_DELAY_AFTER_NUMBER - 400);
       showQuestion();
     } else {
       starsEl.classList.add('flash');
