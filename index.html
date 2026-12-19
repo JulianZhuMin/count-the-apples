@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 數蘋果 Count the Apples v1.4 -->
+<!-- 數蘋果 Count the Apples v1.5 -->
 <html lang="zh-HK">
 <head>
 <meta charset="utf-8">
@@ -156,7 +156,7 @@
   <div class="cover-apples" aria-hidden="true" id="coverApples"></div>
   <h1 id="coverTitle">數蘋果<span class="en" lang="en">Count the Apples</span></h1>
   <button type="button" class="big-btn" id="startBtn">開始<span class="en-line" lang="en">Play</span></button>
-  <span class="ver" aria-hidden="true">v1.4</span>
+  <span class="ver" aria-hidden="true">v1.5</span>
 </section>
 
 <main id="game" hidden>
@@ -229,7 +229,7 @@
 <script>
 (function () {
   'use strict';
-  var APP_VERSION = 'v1.4';
+  var APP_VERSION = 'v1.5';
   var HUB_URL = 'https://julianzhumin.github.io/AstraGarten/';
   var QUESTIONS = 5;
   var NEXT_DELAY_AFTER_NUMBER = 900;   // ms after the number finishes before the next question
@@ -338,6 +338,74 @@
     });
   }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // Known lengths of the Cantonese number clips, in seconds. Used if duration is not ready yet.
+  var NUMBER_SECONDS = { n1: 0.336, n2: 0.456, n3: 0.624, n4: 0.528, n5: 0.408 };
+
+  // v1.5: play the correct number and resolve only after it has actually been heard through.
+  // Do not trust an early "ended" event, and if playback never starts, try again.
+  function playNumberFully(name) {
+    return new Promise(function (resolve) {
+      var a = audio[name];
+      realUse[name] = true;
+      var done = false;
+      var tries = 0;
+      var startedAt = 0;
+      var heard = false;
+      var timer = null;
+      function clipSeconds() {
+        if (a.duration && isFinite(a.duration) && a.duration > 0.05) return a.duration;
+        return NUMBER_SECONDS[name] || 0.6;
+      }
+      function finish(why) {
+        if (done) return;
+        done = true;
+        if (timer) clearInterval(timer);
+        a.removeEventListener('ended', onEnded);
+        log('number-finished', { name: name, why: why, heard: heard, currentTime: +Number(a.currentTime || 0).toFixed(3) });
+        resolve(heard);
+      }
+      function onEnded() {
+        if (done || !startedAt) return;
+        var elapsed = (performance.now() - startedAt) / 1000;
+        var need = clipSeconds() - 0.08;
+        if (elapsed < need && a.currentTime < clipSeconds() - 0.05) {
+          log('number-ended-early', { name: name, elapsed: +elapsed.toFixed(3), currentTime: +Number(a.currentTime || 0).toFixed(3) });
+          return;
+        }
+        heard = true;
+        finish('ended');
+      }
+      function start() {
+        tries++;
+        try { if (!a.paused) a.pause(); } catch (e) {}
+        try { a.currentTime = 0; } catch (e) {}
+        a.muted = false;
+        a.volume = 1;
+        startedAt = performance.now();
+        log('audio-start', { name: name, try: tries });
+        var p = a.play();
+        if (p && p.catch) p.catch(function (err) {
+          log('audio-failed', { name: name, try: tries, err: String(err && err.name || err) });
+          if (!done && tries < 4) setTimeout(start, 120);
+        });
+      }
+      a.addEventListener('ended', onEnded);
+      start();
+      timer = setInterval(function () {
+        if (done) return;
+        var elapsed = (performance.now() - startedAt) / 1000;
+        if (!a.muted && a.currentTime > 0.03) heard = true;
+        var dur = clipSeconds();
+        if (heard && elapsed >= dur - 0.05 && (a.ended || a.paused || a.currentTime >= dur - 0.04)) {
+          finish('played-through');
+          return;
+        }
+        if (!heard && elapsed > 0.45 && tries < 4) start();
+        if (elapsed > 3.2) finish(heard ? 'timeout-after-heard' : 'timeout-not-heard');
+      }, 30);
+    });
+  }
 
   // ---------- stars ----------
   for (var s = 0; s < QUESTIONS; s++) {
@@ -537,9 +605,10 @@
     } else {
       log('star-skipped', { stars: earnedStars });
     }
-    // v1.3: read the number by itself first. Applause, cheering and whistle used to start
-    // before the number and play over it, so the short number could be missed or sound broken.
-    await playClip('n' + n);
+    // v1.5: read the correct number in Cantonese, and only after that reading has finished,
+    // start applause, cheering and whistle. This includes a correct tap after a wrong tap.
+    await playNumberFully('n' + n);
+    await wait(160);
     playCelebrationSfx();
     await wait(2700);   // let the applause, cheering and whistle finish
     if (q + 1 < QUESTIONS) {

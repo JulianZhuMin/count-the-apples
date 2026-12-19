@@ -1,5 +1,5 @@
 // Offline support for 數蘋果 Count the Apples. Bump CACHE (and APP_VERSION in index.html) on every release.
-var CACHE = 'count-the-apples-v1.4';
+var CACHE = 'count-the-apples-v1.5';
 var FILES = ['./', './index.html', './manifest.json', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png',
   './audio/n1.mp3', './audio/n2.mp3', './audio/n3.mp3', './audio/n4.mp3', './audio/n5.mp3',
   './audio/houlek.mp3', './audio/well-done.mp3', './audio/bye.mp3',
