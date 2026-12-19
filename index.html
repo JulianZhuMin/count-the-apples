@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 數蘋果 Count the Apples v1.3 -->
+<!-- 數蘋果 Count the Apples v1.4 -->
 <html lang="zh-HK">
 <head>
 <meta charset="utf-8">
@@ -156,7 +156,7 @@
   <div class="cover-apples" aria-hidden="true" id="coverApples"></div>
   <h1 id="coverTitle">數蘋果<span class="en" lang="en">Count the Apples</span></h1>
   <button type="button" class="big-btn" id="startBtn">開始<span class="en-line" lang="en">Play</span></button>
-  <span class="ver" aria-hidden="true">v1.3</span>
+  <span class="ver" aria-hidden="true">v1.4</span>
 </section>
 
 <main id="game" hidden>
@@ -229,7 +229,7 @@
 <script>
 (function () {
   'use strict';
-  var APP_VERSION = 'v1.3';
+  var APP_VERSION = 'v1.4';
   var HUB_URL = 'https://julianzhumin.github.io/AstraGarten/';
   var QUESTIONS = 5;
   var NEXT_DELAY_AFTER_NUMBER = 900;   // ms after the number finishes before the next question
@@ -471,6 +471,8 @@
     return a;
   }
   var order = [], q = -1, busy = false, round = 0;
+  var missedThisQuestion = false;
+  var earnedStars = 0;
 
   function showQuestion() {
     q++;
@@ -478,6 +480,7 @@
     var n = order[q];
     renderApples(n);
     nums.forEach(function (b) { b.classList.remove('hit'); });
+    missedThisQuestion = false;
     busy = false;
     window.__cta.state = 'question';
     log('question', { answer: n, index: q });
@@ -494,6 +497,7 @@
     window.__cta.plays.push(order.slice());
     q = -1;
     starsEl.classList.remove('flash');
+    earnedStars = 0;
     setStars(0);
     cover.hidden = true; end.hidden = true; game.hidden = false;
     log('play-start', { order: order.slice(), round: round });
@@ -508,29 +512,31 @@
       return;
     }
     var answer = order[q];
+    if (n !== answer) {
+      // v1.4: a wrong tap does nothing. No reading, no sound, no animation.
+      // Stay on this question. This question can no longer earn a star.
+      missedThisQuestion = true;
+      log('wrong', { n: n, answer: answer, missed: true });
+      return;
+    }
     stopNotes();
     stopCelebrationSfx();
     if (visibleApples() < board.children.length) { revealAllApples(); log('reveal-skipped-by-tap'); }
-    if (n !== answer) {
-      // Wrong: read the tapped number once, no celebration, stay on this question.
-      log('wrong', { n: n, answer: answer });
-      var my = ++wrongToken;
-      btn.classList.add('tapped');
-      setTimeout(function () { btn.classList.remove('tapped'); }, 350);
-      for (var i = 1; i <= 5; i++) if (i !== n) stopClip('n' + i);
-      await playClip('n' + n);
-      if (my === wrongToken) log('wrong-read-done', { n: n });
-      return;
-    }
     busy = true;
     window.__cta.state = 'correct';
     wrongToken++;
     for (var j = 1; j <= 5; j++) stopClip('n' + j);
-    log('correct', { n: n });
+    log('correct', { n: n, missed: missedThisQuestion });
     btn.classList.add('hit');
     eggReward();
     celebrate();
-    setStars(q + 1);
+    if (!missedThisQuestion) {
+      earnedStars++;
+      setStars(earnedStars);
+      log('star-added', { stars: earnedStars });
+    } else {
+      log('star-skipped', { stars: earnedStars });
+    }
     // v1.3: read the number by itself first. Applause, cheering and whistle used to start
     // before the number and play over it, so the short number could be missed or sound broken.
     await playClip('n' + n);
