@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 數蘋果 Count the Apples v1 -->
+<!-- 數蘋果 Count the Apples v1.1 -->
 <html lang="zh-HK">
 <head>
 <meta charset="utf-8">
@@ -105,6 +105,24 @@
   .num.hit { background: linear-gradient(180deg, #fffbe6, #ffe08a); border-color: #ffb703; }
   @keyframes breathe { 0%, 100% { scale: 1; } 50% { scale: 1.06; } }
   @media (prefers-reduced-motion: reduce) { .num { animation: none; } }
+  #appleArea { position: relative; }
+  .cel { position: absolute; left: 50%; top: 50%; width: 2.4vmin; height: 4vmin; margin: -2vmin 0 0 -1.2vmin; border-radius: 2px;
+    pointer-events: none; opacity: 0; z-index: 3; animation: celBurst 1.8s cubic-bezier(.15,.7,.4,1) both; }
+  .cel.round { border-radius: 50%; height: 2.4vmin; margin-top: -1.2vmin; }
+  @keyframes celBurst {
+    0% { opacity: 0; transform: translate(0, 0) scale(.2) rotate(0); }
+    12% { opacity: 1; }
+    70% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--cx), calc(var(--cy) + 30vmin)) scale(1) rotate(540deg); }
+  }
+  .cel.star-pop { width: auto; height: auto; margin: 0; top: 62%; background: none !important; font-size: clamp(26px, 7vmin, 64px);
+    animation: starPop 1.8s ease-out both; }
+  @keyframes starPop {
+    0% { opacity: 0; transform: translateY(20%) scale(.3); }
+    25% { opacity: 1; transform: translateY(-30%) scale(1.25); }
+    70% { opacity: 1; transform: translateY(-90%) scale(1); }
+    100% { opacity: 0; transform: translateY(-140%) scale(.9); }
+  }
   @media (orientation: portrait) {
     #choices { width: clamp(104px, 30vw, 220px); }
     #stage { gap: 0.5vmin; padding-left: 0.5vmin; padding-right: 1vmin; }
@@ -135,7 +153,7 @@
   <div class="cover-apples" aria-hidden="true" id="coverApples"></div>
   <h1 id="coverTitle">數蘋果<span class="en" lang="en">Count the Apples</span></h1>
   <button type="button" class="big-btn" id="startBtn">開始<span class="en-line" lang="en">Play</span></button>
-  <span class="ver" aria-hidden="true">v1</span>
+  <span class="ver" aria-hidden="true">v1.1</span>
 </section>
 
 <main id="game" hidden>
@@ -208,7 +226,7 @@
 <script>
 (function () {
   'use strict';
-  var APP_VERSION = 'v1';
+  var APP_VERSION = 'v1.1';
   var HUB_URL = 'https://julianzhumin.github.io/AstraGarten/';
   var QUESTIONS = 5;
   var NEXT_DELAY_AFTER_NUMBER = 900;   // ms after the number finishes before the next question
@@ -235,7 +253,10 @@
   }
 
   // ---------- audio (HTMLAudioElement so the iPhone silent switch does not mute it) ----------
-  var CLIPS = ['n1', 'n2', 'n3', 'n4', 'n5', 'houlek', 'well-done', 'bye'];
+  var CLIPS = ['n1', 'n2', 'n3', 'n4', 'n5', 'houlek', 'well-done', 'bye',
+               'notes-1', 'notes-2', 'notes-3', 'notes-4', 'notes-5',
+               'sfx-applause', 'sfx-cheer', 'sfx-whistle'];
+  var SFX_VOLUME = { 'sfx-applause': 0.9, 'sfx-cheer': 0.8, 'sfx-whistle': 0.7 };
   var audio = {};
   CLIPS.forEach(function (n) {
     var a = new Audio('./audio/' + n + '.mp3?v=' + APP_VERSION);
@@ -252,10 +273,26 @@
       try {
         a.muted = true;
         var p = a.play();
-        if (p && p.then) p.then(function () { a.pause(); a.currentTime = 0; a.muted = false; }).catch(function () { a.muted = false; });
+        // Only rewind if nothing has started real playback of this clip meanwhile.
+        if (p && p.then) p.then(function () { if (a.muted) { a.pause(); a.currentTime = 0; a.muted = false; } }).catch(function () { a.muted = false; });
         else { a.pause(); a.muted = false; }
       } catch (e) { a.muted = false; }
     });
+  }
+  function stopClip(name) {
+    var a = audio[name];
+    if (!a) return;
+    try { if (!a.paused) { a.pause(); a.currentTime = 0; log('audio-stop', { name: name }); } } catch (e) {}
+  }
+  function stopNotes() { for (var i = 1; i <= 5; i++) stopClip('notes-' + i); }
+  // Fire-and-forget sound effect (does not block).
+  function playSfx(name) {
+    var a = audio[name];
+    try { a.pause(); a.currentTime = 0; } catch (e) {}
+    a.muted = false; a.volume = SFX_VOLUME[name] != null ? SFX_VOLUME[name] : 1;
+    log('audio-start', { name: name });
+    var p = a.play();
+    if (p && p.catch) p.catch(function () { log('audio-failed', { name: name }); });
   }
   function playClip(name) {
     return new Promise(function (resolve) {
@@ -330,6 +367,32 @@
     log('egg-reward', { apples: board.children.length });
   }
 
+  function celebrate() {
+    var area = $('appleArea');
+    Array.prototype.forEach.call(area.querySelectorAll('.cel'), function (e) { e.remove(); });
+    var colors = ['#ff4d6d', '#ffb703', '#3a86ff', '#8338ec', '#06d6a0', '#ff7b00', '#ff8a1f'];
+    for (var i = 0; i < 28; i++) {
+      var c = document.createElement('i');
+      c.className = 'cel'; c.setAttribute('aria-hidden', 'true');
+      var ang = Math.random() * Math.PI * 2, dist = 25 + Math.random() * 30;
+      c.style.setProperty('--cx', (Math.cos(ang) * dist).toFixed(1) + 'vmin');
+      c.style.setProperty('--cy', (Math.sin(ang) * dist - 8).toFixed(1) + 'vmin');
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = (Math.random() * 0.25) + 's';
+      if (i % 3 === 0) c.classList.add('round');
+      area.appendChild(c);
+    }
+    for (var k = 0; k < 5; k++) {
+      var st = document.createElement('span');
+      st.className = 'cel star-pop'; st.setAttribute('aria-hidden', 'true'); st.textContent = '⭐';
+      st.style.left = (12 + k * 19) + '%';
+      st.style.animationDelay = (0.1 + k * 0.12) + 's';
+      area.appendChild(st);
+    }
+    log('celebration-animation');
+    setTimeout(function () { Array.prototype.forEach.call(area.querySelectorAll('.cel'), function (e) { e.remove(); }); }, 3200);
+  }
+
   // ---------- game flow ----------
   function shuffle() {
     var a = [1, 2, 3, 4, 5];
@@ -347,6 +410,9 @@
     busy = false;
     window.__cta.state = 'question';
     log('question', { answer: n, index: q });
+    stopNotes();
+    playSfx('notes-' + n);   // marimba: one note per apple, do re mi fa sol
+    log('notes', { count: n });
   }
 
   function startPlay() {
@@ -362,6 +428,7 @@
     showQuestion();
   }
 
+  var wrongToken = 0;
   async function onNumber(btn) {
     var n = Number(btn.dataset.n);
     if (window.__cta.state !== 'question' || busy) {
@@ -369,21 +436,36 @@
       return;
     }
     var answer = order[q];
+    stopNotes();
     if (n !== answer) {
-      // Wrong: no reaction at all, no sound, no reading.
+      // Wrong: read the tapped number once, no celebration, stay on this question.
       log('wrong', { n: n, answer: answer });
+      var my = ++wrongToken;
+      btn.classList.add('tapped');
+      setTimeout(function () { btn.classList.remove('tapped'); }, 350);
+      for (var i = 1; i <= 5; i++) if (i !== n) stopClip('n' + i);
+      await playClip('n' + n);
+      if (my === wrongToken) log('wrong-read-done', { n: n });
       return;
     }
     busy = true;
     window.__cta.state = 'correct';
+    wrongToken++;
+    for (var j = 1; j <= 5; j++) stopClip('n' + j);
     log('correct', { n: n });
     btn.classList.add('hit');
     eggReward();
+    celebrate();
+    playSfx('sfx-applause');
+    playSfx('sfx-cheer');
+    playSfx('sfx-whistle');
+    log('celebration-sfx', { sounds: ['sfx-applause', 'sfx-cheer', 'sfx-whistle'] });
     setStars(q + 1);
     await wait(250);
     await playClip('n' + n);
+    await wait(700);   // let the applause, cheering and whistle finish
     if (q + 1 < QUESTIONS) {
-      await wait(NEXT_DELAY_AFTER_NUMBER);
+      await wait(NEXT_DELAY_AFTER_NUMBER - 400);
       showQuestion();
     } else {
       starsEl.classList.add('flash');
